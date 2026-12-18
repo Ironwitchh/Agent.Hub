@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AgentHub</title>
+<style>
+  :root{--bg:#0b0d12;--card:#151922;--line:#252b37;--txt:#e8ecf3;--mut:#8a93a6;--acc:#f59e0b;--ok:#30a46c;--bad:#e5484d;--run:#3b82f6}
+  *{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--txt)}
+  header{display:flex;align-items:center;gap:10px;padding:14px 20px;border-bottom:1px solid var(--line)}
+  .logo{font-weight:800;font-size:21px}.logo b{color:var(--acc)}
+  .hint{font-size:12px;color:var(--mut)}
+  main{display:grid;grid-template-columns:320px 1fr;gap:16px;padding:16px 20px;max-width:1300px;margin:0 auto}
+  @media(max-width:860px){main{grid-template-columns:1fr}}
+  h2{font-size:14px;text-transform:uppercase;letter-spacing:.08em;color:var(--mut);margin:4px 0 10px;display:flex;justify-content:space-between;align-items:center}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+  .agent{cursor:pointer}.agent:hover{border-color:var(--acc)}
+  .agent .n{font-weight:600}.agent .r{font-size:12px;color:var(--mut)}
+  .pill{display:inline-block;font-size:11px;padding:2px 8px;border-radius:99px;background:#222836;color:var(--mut);margin-top:6px}
+  .board{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}@media(max-width:1100px){.board{grid-template-columns:repeat(2,1fr)}}
+  .col{background:#10131a;border:1px solid var(--line);border-radius:12px;padding:10px;min-height:200px}
+  .col h3{font-size:12px;margin:0 0 8px;color:var(--mut)}
+  .task{cursor:pointer}.task .t{font-weight:600;font-size:14px}.task .m{font-size:12px;color:var(--mut);margin-top:4px}
+  .s-running{border-left:3px solid var(--run)}.s-done{border-left:3px solid var(--ok)}.s-failed{border-left:3px solid var(--bad)}.s-scheduled{border-left:3px solid var(--acc)}
+  button{background:#222836;color:var(--txt);border:1px solid var(--line);padding:7px 12px;border-radius:8px;cursor:pointer;font-size:13px}
+  button.p{background:var(--acc);color:#111;border:0;font-weight:600}button.d{color:#ff8a8a}
+  dialog{background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:14px;width:min(560px,94vw);padding:18px}
+  dialog::backdrop{background:#000a}
+  label{display:block;font-size:12px;color:var(--mut);margin:10px 0 4px}
+  input,select,textarea{width:100%;background:#0f1218;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:9px;font:inherit}
+  textarea{min-height:80px;resize:vertical}
+  .row{display:flex;gap:8px}.row>*{flex:1}.acts{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
+  .log{background:#0f1218;border:1px solid var(--line);border-radius:8px;padding:10px;margin-top:8px;white-space:pre-wrap;font-size:13px;max-height:50vh;overflow:auto}
+  .log b{color:var(--acc)}
+  .empty{color:var(--mut);font-size:13px;text-align:center;padding:20px}
+</style>
+</head>
+<body>
+<header><div class="logo">Agent<b>Hub</b></div><span class="hint">one dashboard for all your AI agents</span></header>
+<main>
+  <div>
+    <h2>Agents <button class="p" onclick="editAgent()">+ New</button></h2>
+    <div id="agents"></div>
+  </div>
+  <div>
+    <h2>Tasks <button class="p" onclick="newTask()">+ New task</button></h2>
+    <div class="board">
+      <div class="col"><h3>📋 TO DO</h3><div id="c-todo"></div></div>
+      <div class="col"><h3>⚡ RUNNING</h3><div id="c-running"></div></div>
+      <div class="col"><h3>🔁 SCHEDULED</h3><div id="c-scheduled"></div></div>
+      <div class="col"><h3>✅ DONE / FAILED</h3><div id="c-done"></div></div>
+    </div>
+  </div>
+</main>
+
+<dialog id="dAgent"><form method="dialog" onsubmit="return false">
+  <h3 id="aTitle">New agent</h3>
+  <div class="row"><div><label>Name</label><input id="aName" placeholder="Data Analyst"></div>
+    <div><label>Role</label><input id="aRole" placeholder="Analyzes campaign numbers"></div></div>
+  <div class="row"><div><label>Provider</label><select id="aProv"></select></div>
+    <div><label>Model</label><input id="aModel" placeholder="gpt-4o-mini / claude-sonnet-… / llama3"></div></div>
+  <label>Base URL (optional — filled from provider)</label><input id="aBase">
+  <label>API key</label><input id="aKey" type="password" placeholder="not needed for Ollama / FreAI">
+  <label>Instructions (system prompt)</label><textarea id="aSys" placeholder="You are a meticulous data analyst…"></textarea>
+  <div class="row"><div><label>Telegram bot token (optional)</label><input id="aTgT" type="password"></div>
+    <div><label>Telegram chat ID</label><input id="aTgC"></div></div>
+  <p class="hint">Results are sent to Telegram when a task finishes, if set.</p>
+  <div class="acts"><button class="d" id="aDel">Delete</button><button onclick="dAgent.close()">Cancel</button><button class="p" onclick="saveAgent()">Save</button></div>
+</form></dialog>
+
+<dialog id="dTask"><form method="dialog" onsubmit="return false">
+  <h3>New task</h3>
+  <label>Title</label><input id="tTitle" placeholder="Weekly KOL report">
+  <label>What should the agent do?</label><textarea id="tPrompt"></textarea>
+  <div class="row"><div><label>Agent</label><select id="tAgent"></select></div>
+    <div><label>Then hand off to (optional)</label><select id="tNext"></select></div></div>
+  <label>Repeat every (minutes, 0 = once)</label><input id="tEvery" type="number" value="0" min="0">
+  <div class="acts"><button onclick="dTask.close()">Cancel</button><button class="p" onclick="saveTask(false)">Save</button><button class="p" onclick="saveTask(true)">Save &amp; Run</button></div>
+</form></dialog>
+
+<dialog id="dView"><form method="dialog" onsubmit="return false">
+  <h3 id="vTitle"></h3><div class="hint" id="vMeta"></div>
+  <div class="log" id="vLog"></div>
+  <div class="acts"><button class="d" id="vDel">Delete</button><button id="vStop">Stop repeating</button><button id="vRun" class="p">Run now</button><button onclick="dView.close()">Close</button></div>
+</form></dialog>
+
+<dialog id="dChat"><form method="dialog" onsubmit="return false">
+  <h3 id="cTitle"></h3><div class="log" id="cLog"></div>
+  <div class="row" style="margin-top:8px"><input id="cIn" placeholder="Message this agent…"><button class="p" style="flex:0" onclick="sendChat()">Send</button></div>
+  <div class="acts"><button onclick="editAgent(chatAgent)">Settings</button><button onclick="dChat.close()">Close</button></div>
+</form></dialog>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const api = async (p, o = {}) => {
+  const r = await fetch('/api' + p, {headers:{'Content-Type':'application/json'}, ...o, body:o.body && JSON.stringify(o.body)});
+  if(!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.status);
+  return r.json();
+};
+let agents = [], providers = {}, editing = null, chatAgent = null;
+
+async function load(){
+  [agents, providers] = await Promise.all([api('/agents'), Object.keys(providers).length ? providers : api('/providers')]);
+  $('agents').innerHTML = agents.length ? agents.map(a => `<div class="card agent" onclick="openChat(${a.id})">
+    <div class="n">🤖 ${esc(a.name)}</div><div class="r">${esc(a.role)}</div>
+    <span class="pill">${esc(a.provider)} · ${esc(a.model || '—')}</span>${a.telegram_chat ? ' <span class="pill">📨 Telegram</span>' : ''}</div>`).join('')
+    : '<div class="empty">No agents yet.<br>Create your first one →</div>';
+  const tasks = await api('/tasks'), name = id => (agents.find(a => a.id === id) || {}).name || '?';
+  ['todo','running','scheduled','done'].forEach(c => $('c-' + c).innerHTML = '');
+  tasks.forEach(t => {
+    const col = t.status === 'failed' ? 'done' : t.status;
+    $('c-' + col).insertAdjacentHTML('beforeend', `<div class="card task s-${t.status}" onclick="view(${t.id})">
+      <div class="t">${esc(t.title)}</div><div class="m">🤖 ${esc(name(t.agent_id))}${t.next_agent_id ? ' → ' + esc(name(t.next_agent_id)) : ''}
+      ${t.every_minutes ? ' · 🔁 ' + t.every_minutes + 'm' : ''}${t.status === 'failed' ? ' · ❌' : ''}</div></div>`);
+  });
+}
+
+function editAgent(a = null){
+  editing = a ? agents.find(x => x.id === a) : null; const v = editing || {};
+  $('aProv').innerHTML = Object.keys(providers).map(p => `<option>${p}</option>`).join('');
+  $('aTitle').textContent = editing ? 'Edit agent' : 'New agent';
+  [['aName','name'],['aRole','role'],['aModel','model'],['aBase','base_url'],['aKey','api_key'],['aSys','system_prompt'],['aTgT','telegram_token'],['aTgC','telegram_chat']]
+    .forEach(([i,k]) => $(i).value = v[k] || '');
+  $('aProv').value = v.provider || 'openai'; $('aDel').style.display = editing ? '' : 'none';
+  dChat.close(); dAgent.showModal();
+}
+$('aDel').onclick = async () => { if(confirm('Delete this agent?')){ await api('/agents/' + editing.id, {method:'DELETE'}); dAgent.close(); load(); } };
+async function saveAgent(){
+  const b = {name:$('aName').value || 'Agent', role:$('aRole').value, provider:$('aProv').value, base_url:$('aBase').value,
+    api_key:$('aKey').value, model:$('aModel').value, system_prompt:$('aSys').value, telegram_token:$('aTgT').value, telegram_chat:$('aTgC').value};
+  await api('/agents' + (editing ? '/' + editing.id : ''), {method: editing ? 'PUT' : 'POST', body:b});
+  dAgent.close(); load();
+}
+
+function newTask(){
+  if(!agents.length) return alert('Create an agent first.');
+  const opts = agents.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('');
+  $('tAgent').innerHTML = opts; $('tNext').innerHTML = '<option value="">— none —</option>' + opts;
+  $('tTitle').value = $('tPrompt').value = ''; $('tEvery').value = 0; dTask.showModal();
+}
+async function saveTask(run){
+  const {id} = await api('/tasks', {method:'POST', body:{title:$('tTitle').value || 'Untitled', prompt:$('tPrompt').value,
+    agent_id:+$('tAgent').value, next_agent_id:$('tNext').value ? +$('tNext').value : null, every_minutes:+$('tEvery').value || 0}});
+  if(run) await api(`/tasks/${id}/run`, {method:'POST'});
+  dTask.close(); load();
+}
+
+let viewing = null;
+async function view(id){
+  viewing = id; const t = (await api('/tasks')).find(x => x.id === id);
+  $('vTitle').textContent = t.title; $('vMeta').textContent = `status: ${t.status}` + (t.every_minutes ? ` · repeats every ${t.every_minutes} min` : '');
+  const logs = await api(`/tasks/${id}/logs`);
+  $('vLog').innerHTML = `<b>Prompt</b>\n${esc(t.prompt)}\n\n` + (logs.map(l => `<b>${esc(l.agent)}</b> · ${new Date(l.ts*1000).toLocaleTimeString()}\n${esc(l.text)}`).join('\n\n') || 'Not run yet.');
+  $('vStop').style.display = t.every_minutes ? '' : 'none';
+  if(!dView.open) dView.showModal();
+}
+$('vRun').onclick = async () => { await api(`/tasks/${viewing}/run`, {method:'POST'}); load(); setTimeout(() => view(viewing), 800); };
+$('vStop').onclick = async () => { await api(`/tasks/${viewing}/stop`, {method:'POST'}); dView.close(); load(); };
+$('vDel').onclick = async () => { if(confirm('Delete this task?')){ await api('/tasks/' + viewing, {method:'DELETE'}); dView.close(); load(); } };
+
+function openChat(id){ chatAgent = id; const a = agents.find(x => x.id === id); $('cTitle').textContent = '💬 ' + a.name; $('cLog').innerHTML = '<span class="hint">Quick chat — not saved.</span>'; dChat.showModal(); $('cIn').focus(); }
+async function sendChat(){
+  const m = $('cIn').value.trim(); if(!m) return; $('cIn').value = '';
+  $('cLog').insertAdjacentHTML('beforeend', `\n\n<b>You</b>\n${esc(m)}`);
+  try{ const {reply} = await api(`/agents/${chatAgent}/chat`, {method:'POST', body:{message:m}});
+    $('cLog').insertAdjacentHTML('beforeend', `\n\n<b>Agent</b>\n${esc(reply)}`); }
+  catch(e){ $('cLog').insertAdjacentHTML('beforeend', `\n\n<b>Error</b>\n${esc(e.message)}`); }
+  $('cLog').scrollTop = 1e9;
+}
+$('cIn').onkeydown = e => { if(e.key === 'Enter'){ e.preventDefault(); sendChat(); } };
+
+load(); setInterval(() => { if(!dAgent.open && !dTask.open) load(); if(dView.open) view(viewing); }, 4000);
+</script>
+</body>
+</html>

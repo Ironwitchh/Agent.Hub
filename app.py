@@ -277,6 +277,12 @@ def put_settings(body: dict):
     return {"ok": True}
 
 
+@app.get("/api/templates")
+def templates():
+    with open(os.path.join(HERE, "templates.json"), encoding="utf-8") as f:
+        return json.load(f)
+
+
 @app.get("/api/tasks")
 def list_tasks():
     with db() as c:

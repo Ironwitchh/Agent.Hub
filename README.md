@@ -60,6 +60,20 @@ Open **http://localhost:8000**, create your first agent, and give it a task.
 
 Now your Writer remembers the brand guide, your Analyst remembers last month's numbers, and every finished task becomes knowledge the next agent can use.
 
+## ✨ Ready-made team
+
+Click **✨ Templates** to add a full marketing & content crew in one click:
+
+| Agent | Role |
+|---|---|
+| 🔭 **Nova** | Influencer Scout — finds, vets and shortlists creators |
+| 📊 **Atlas** | Data Analyst — turns campaign numbers into decisions |
+| 💻 **Byte** | Developer — builds tools, scripts and automations |
+| 🎬 **Reel** | Video Creator — hooks, scripts and storyboards for short video |
+| 🔍 **Lens** | Quality Checker — reviews work before it reaches the client |
+
+Try a chain: **Reel** writes a video script → hand off to **Lens** for review. Templates live in `templates.json` — adding a new one is a great first PR!
+
 ## 🧠 Example team
 
 | Agent | Model | Job |
@@ -85,7 +99,7 @@ AgentHub is brand new — **the perfect moment to shape it.** Comment on an issu
 **🟢 Good first issues**
 - [ ] Cron-style schedules ("every weekday at 08:00")
 - [ ] Export a task's logs as Markdown
-- [ ] Agent templates (one-click "Writer", "Coder", "Researcher")
+- [ ] More agent templates in `templates.json` (Researcher, Copywriter, SEO, Support…)
 - [ ] Dark/light theme toggle
 - [ ] UI translations (i18n)
 

@@ -40,7 +40,7 @@
   <button id="memBtn" style="margin-left:auto" onclick="memSettings()">🧠 Memory: …</button></header>
 <main>
   <div>
-    <h2>Agents <button class="p" onclick="editAgent()">+ New</button></h2>
+    <h2>Agents <span><button onclick="openTpl()">✨ Templates</button> <button class="p" onclick="editAgent()">+ New</button></span></h2>
     <div id="agents"></div>
   </div>
   <div>
@@ -79,6 +79,16 @@
     <div><label>Then hand off to (optional)</label><select id="tNext"></select></div></div>
   <label>Repeat every (minutes, 0 = once)</label><input id="tEvery" type="number" value="0" min="0">
   <div class="acts"><button onclick="dTask.close()">Cancel</button><button class="p" onclick="saveTask(false)">Save</button><button class="p" onclick="saveTask(true)">Save &amp; Run</button></div>
+</form></dialog>
+
+<dialog id="dTpl"><form method="dialog" onsubmit="return false">
+  <h3>✨ Agent templates</h3>
+  <p class="hint">A ready-made team for marketing &amp; content work. Pick the model they should use — you can change each agent later.</p>
+  <div class="row"><div><label>Provider</label><select id="tpProv"></select></div><div><label>Model</label><input id="tpModel" value="llama3.2"></div></div>
+  <label>API key (if the provider needs one)</label><input id="tpKey" type="password">
+  <label style="display:flex;gap:8px;align-items:center;color:var(--txt)"><input type="checkbox" id="tpMem" style="width:auto" checked> 🧠 Give them shared memory (read + save)</label>
+  <div id="tpList"></div>
+  <div class="acts"><button onclick="dTpl.close()">Cancel</button><button class="p" onclick="addTpl()">Add selected</button></div>
 </form></dialog>
 
 <dialog id="dMem"><form method="dialog" onsubmit="return false">
@@ -183,6 +193,20 @@ async function sendChat(){
 }
 $('cIn').onkeydown = e => { if(e.key === 'Enter'){ e.preventDefault(); sendChat(); } };
 
+let tpls = [];
+async function openTpl(){
+  tpls = await api('/templates');
+  $('tpProv').innerHTML = Object.keys(providers).map(p => `<option>${p}</option>`).join(''); $('tpProv').value = 'ollama';
+  $('tpList').innerHTML = tpls.map((t, i) => `<label class="card" style="display:flex;gap:10px;align-items:flex-start;color:var(--txt);margin:8px 0 0">
+    <input type="checkbox" class="tpc" data-i="${i}" style="width:auto;margin-top:3px" checked><span><b>🤖 ${esc(t.name)}</b><br><span class="hint">${esc(t.role)}</span></span></label>`).join('');
+  dTpl.showModal();
+}
+async function addTpl(){
+  const picks = [...document.querySelectorAll('.tpc:checked')].map(c => tpls[+c.dataset.i]), mem = $('tpMem').checked;
+  for(const t of picks) await api('/agents', {method:'POST', body:{...t, provider:$('tpProv').value, model:$('tpModel').value,
+    api_key:$('tpKey').value, use_memory:mem, save_memory:mem}});
+  dTpl.close(); load();
+}
 async function memStatus(){
   try{ const s = await api('/settings'); $('mUrl').value = s.memory_url;
     $('memBtn').textContent = s.memory_online ? '🧠 Memory: connected' : '🧠 Memory: offline';
@@ -191,7 +215,7 @@ async function memStatus(){
 function memSettings(){ dMem.showModal(); }
 async function saveMem(){ await api('/settings', {method:'PUT', body:{memory_url:$('mUrl').value.trim()}}); dMem.close(); memStatus(); }
 memStatus(); setInterval(memStatus, 30000);
-load(); setInterval(() => { if(!dAgent.open && !dTask.open && !dMem.open) load(); if(dView.open) view(viewing); }, 4000);
+load(); setInterval(() => { if(!dAgent.open && !dTask.open && !dMem.open && !dTpl.open) load(); if(dView.open) view(viewing); }, 4000);
 </script>
 </body>
 </html>

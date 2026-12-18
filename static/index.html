@@ -36,7 +36,8 @@
 </style>
 </head>
 <body>
-<header><div class="logo">Agent<b>Hub</b></div><span class="hint">one dashboard for all your AI agents</span></header>
+<header><div class="logo">Agent<b>Hub</b></div><span class="hint">one dashboard for all your AI agents</span>
+  <button id="memBtn" style="margin-left:auto" onclick="memSettings()">🧠 Memory: …</button></header>
 <main>
   <div>
     <h2>Agents <button class="p" onclick="editAgent()">+ New</button></h2>
@@ -65,6 +66,8 @@
   <div class="row"><div><label>Telegram bot token (optional)</label><input id="aTgT" type="password"></div>
     <div><label>Telegram chat ID</label><input id="aTgC"></div></div>
   <p class="hint">Results are sent to Telegram when a task finishes, if set.</p>
+  <label style="display:flex;gap:8px;align-items:center;color:var(--txt)"><input type="checkbox" id="aUseMem" style="width:auto"> 🧠 Read relevant memories before working</label>
+  <label style="display:flex;gap:8px;align-items:center;color:var(--txt)"><input type="checkbox" id="aSaveMem" style="width:auto"> 💾 Save finished results to memory</label>
   <div class="acts"><button class="d" id="aDel">Delete</button><button onclick="dAgent.close()">Cancel</button><button class="p" onclick="saveAgent()">Save</button></div>
 </form></dialog>
 
@@ -76,6 +79,14 @@
     <div><label>Then hand off to (optional)</label><select id="tNext"></select></div></div>
   <label>Repeat every (minutes, 0 = once)</label><input id="tEvery" type="number" value="0" min="0">
   <div class="acts"><button onclick="dTask.close()">Cancel</button><button class="p" onclick="saveTask(false)">Save</button><button class="p" onclick="saveTask(true)">Save &amp; Run</button></div>
+</form></dialog>
+
+<dialog id="dMem"><form method="dialog" onsubmit="return false">
+  <h3>🧠 Agent Memory</h3>
+  <p class="hint">Connect a shared memory so agents can recall your notes and save their results. Get it at <a style="color:var(--acc)" href="https://github.com/Ironwitchh/Agent-Memory" target="_blank">Ironwitchh/Agent-Memory</a>.</p>
+  <label>Agent Memory URL</label><input id="mUrl" placeholder="http://localhost:8001">
+  <p class="hint">In Docker, use http://host.docker.internal:8001</p>
+  <div class="acts"><button onclick="dMem.close()">Cancel</button><button class="p" onclick="saveMem()">Save</button></div>
 </form></dialog>
 
 <dialog id="dView"><form method="dialog" onsubmit="return false">
@@ -104,7 +115,7 @@ async function load(){
   [agents, providers] = await Promise.all([api('/agents'), Object.keys(providers).length ? providers : api('/providers')]);
   $('agents').innerHTML = agents.length ? agents.map(a => `<div class="card agent" onclick="openChat(${a.id})">
     <div class="n">🤖 ${esc(a.name)}</div><div class="r">${esc(a.role)}</div>
-    <span class="pill">${esc(a.provider)} · ${esc(a.model || '—')}</span>${a.telegram_chat ? ' <span class="pill">📨 Telegram</span>' : ''}</div>`).join('')
+    <span class="pill">${esc(a.provider)} · ${esc(a.model || '—')}</span>${a.telegram_chat ? ' <span class="pill">📨 Telegram</span>' : ''}${a.use_memory || a.save_memory ? ' <span class="pill">🧠 memory</span>' : ''}</div>`).join('')
     : '<div class="empty">No agents yet.<br>Create your first one →</div>';
   const tasks = await api('/tasks'), name = id => (agents.find(a => a.id === id) || {}).name || '?';
   ['todo','running','scheduled','done'].forEach(c => $('c-' + c).innerHTML = '');
@@ -122,13 +133,15 @@ function editAgent(a = null){
   $('aTitle').textContent = editing ? 'Edit agent' : 'New agent';
   [['aName','name'],['aRole','role'],['aModel','model'],['aBase','base_url'],['aKey','api_key'],['aSys','system_prompt'],['aTgT','telegram_token'],['aTgC','telegram_chat']]
     .forEach(([i,k]) => $(i).value = v[k] || '');
+  $('aUseMem').checked = !!v.use_memory; $('aSaveMem').checked = !!v.save_memory;
   $('aProv').value = v.provider || 'openai'; $('aDel').style.display = editing ? '' : 'none';
   dChat.close(); dAgent.showModal();
 }
 $('aDel').onclick = async () => { if(confirm('Delete this agent?')){ await api('/agents/' + editing.id, {method:'DELETE'}); dAgent.close(); load(); } };
 async function saveAgent(){
   const b = {name:$('aName').value || 'Agent', role:$('aRole').value, provider:$('aProv').value, base_url:$('aBase').value,
-    api_key:$('aKey').value, model:$('aModel').value, system_prompt:$('aSys').value, telegram_token:$('aTgT').value, telegram_chat:$('aTgC').value};
+    api_key:$('aKey').value, model:$('aModel').value, system_prompt:$('aSys').value, telegram_token:$('aTgT').value, telegram_chat:$('aTgC').value,
+    use_memory:$('aUseMem').checked, save_memory:$('aSaveMem').checked};
   await api('/agents' + (editing ? '/' + editing.id : ''), {method: editing ? 'PUT' : 'POST', body:b});
   dAgent.close(); load();
 }
@@ -170,7 +183,15 @@ async function sendChat(){
 }
 $('cIn').onkeydown = e => { if(e.key === 'Enter'){ e.preventDefault(); sendChat(); } };
 
-load(); setInterval(() => { if(!dAgent.open && !dTask.open) load(); if(dView.open) view(viewing); }, 4000);
+async function memStatus(){
+  try{ const s = await api('/settings'); $('mUrl').value = s.memory_url;
+    $('memBtn').textContent = s.memory_online ? '🧠 Memory: connected' : '🧠 Memory: offline';
+    $('memBtn').style.borderColor = s.memory_online ? 'var(--ok)' : 'var(--line)'; }catch{}
+}
+function memSettings(){ dMem.showModal(); }
+async function saveMem(){ await api('/settings', {method:'PUT', body:{memory_url:$('mUrl').value.trim()}}); dMem.close(); memStatus(); }
+memStatus(); setInterval(memStatus, 30000);
+load(); setInterval(() => { if(!dAgent.open && !dTask.open && !dMem.open) load(); if(dView.open) view(viewing); }, 4000);
 </script>
 </body>
 </html>

@@ -29,6 +29,7 @@ You've got ChatGPT in one tab, Claude in another, a local Llama in a terminal, a
 | 🔗 **Hand-offs** | Agent A does the work, Agent B reviews and improves it — automatically |
 | 🔁 **Schedules** | Repeat any task every N minutes (daily reports, monitoring, digests) |
 | 📨 **Telegram** | Each agent can post finished results to a Telegram chat |
+| 🧠 **Shared memory** | Connect [Agent Memory](https://github.com/Ironwitchh/Agent-Memory): agents recall your notes before working and save their results for the whole team |
 | 💬 **Quick chat** | Talk to any agent directly from the dashboard |
 | 🔒 **Private** | API keys are masked in the UI and never leave your server |
 
@@ -50,6 +51,14 @@ uvicorn app:app --port 8000
 Open **http://localhost:8000**, create your first agent, and give it a task.
 
 > 💡 Running Ollama or FreAI on the same machine while AgentHub is in Docker? Set the agent's Base URL to `http://host.docker.internal:11434/v1` (Ollama) or `http://host.docker.internal:8080/api/v1` (FreAI).
+
+## 🧠 Give your team a memory
+
+1. Run [Agent Memory](https://github.com/Ironwitchh/Agent-Memory) (default `http://localhost:8001`)
+2. Click **🧠 Memory** in the AgentHub header and check the URL (in Docker: `http://host.docker.internal:8001`)
+3. In an agent's settings, tick **Read relevant memories** and/or **Save finished results to memory**
+
+Now your Writer remembers the brand guide, your Analyst remembers last month's numbers, and every finished task becomes knowledge the next agent can use.
 
 ## 🧠 Example team
 
@@ -84,7 +93,6 @@ AgentHub is brand new — **the perfect moment to shape it.** Comment on an issu
 - [ ] Tools for agents: web search, read URL, run Python
 - [ ] Multi-step pipelines (A → B → C → …) with a visual editor
 - [ ] Discord, Slack, and WhatsApp notifications
-- [ ] Shared memory/knowledge base agents can read from
 - [ ] Login & multi-user support
 
 **🔴 Big ideas**

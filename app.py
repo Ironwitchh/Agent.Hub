@@ -9,6 +9,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 DB = os.environ.get("AGENTHUB_DB", "agenthub.db")
+# Agent Memory server (https://github.com/Ironwitchh/Agent-Memory); can be changed in the UI
+MEMORY_URL = os.environ.get("AGENTHUB_MEMORY_URL", "http://localhost:8001")
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 PROVIDERS = {
@@ -40,7 +42,39 @@ def init_db():
           status TEXT DEFAULT 'todo', every_minutes INTEGER DEFAULT 0, next_run REAL DEFAULT 0,
           output TEXT DEFAULT '', created REAL, updated REAL);
         CREATE TABLE IF NOT EXISTS logs(id INTEGER PRIMARY KEY, task_id INTEGER, agent TEXT, text TEXT, ts REAL);
+        CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT);
         """)
+        cols = {r[1] for r in c.execute("PRAGMA table_info(agents)")}
+        for col in ("use_memory", "save_memory"):
+            if col not in cols:
+                c.execute(f"ALTER TABLE agents ADD COLUMN {col} INTEGER DEFAULT 0")
+
+
+def memory_url():
+    with db() as c:
+        r = c.execute("SELECT v FROM settings WHERE k='memory_url'").fetchone()
+    return (r["v"] if r else MEMORY_URL).rstrip("/")
+
+
+async def recall(query: str, k: int = 6) -> str:
+    """Fetch relevant memories from Agent Memory; empty string if unavailable."""
+    try:
+        async with httpx.AsyncClient(timeout=15) as h:
+            r = await h.get(f"{memory_url()}/api/search", params={"q": query[:500], "k": k})
+            r.raise_for_status()
+            hits = r.json()
+    except Exception:
+        return ""
+    return "\n\n".join(f"- ({x['title']}) {x['text']}" for x in hits)
+
+
+async def memorize(title: str, content: str, tags: str):
+    try:
+        async with httpx.AsyncClient(timeout=15) as h:
+            await h.post(f"{memory_url()}/api/memories", json={"title": title, "content": content, "tags": tags})
+        return True
+    except Exception:
+        return False
 
 
 class Agent(BaseModel):
@@ -53,6 +87,8 @@ class Agent(BaseModel):
     system_prompt: str = ""
     telegram_token: str = ""
     telegram_chat: str = ""
+    use_memory: bool = False
+    save_memory: bool = False
 
 
 class Task(BaseModel):
@@ -76,8 +112,14 @@ def log(task_id, agent, text):
         c.execute("INSERT INTO logs(task_id,agent,text,ts) VALUES(?,?,?,?)", (task_id, agent, text, time.time()))
 
 
-async def ask(agent: dict, prompt: str) -> str:
+async def ask(agent: dict, prompt: str, log_to=None) -> str:
     """Send a prompt to an agent's model and return its reply."""
+    if agent.get("use_memory"):
+        mem = await recall(prompt)
+        if mem:
+            if log_to:
+                log(log_to, agent["name"], f"🧠 recalled {mem.count(chr(10) + '- ') + 1} memories")
+            prompt = f"Relevant memories (from the user's Agent Memory):\n{mem}\n\n---\n\n{prompt}"
     base = (agent["base_url"] or PROVIDERS.get(agent["provider"], "")).rstrip("/")
     if not base:
         raise RuntimeError("Agent has no base URL")
@@ -128,16 +170,18 @@ async def run_task(tid: int):
         if not a:
             raise RuntimeError("Agent not found")
         log(tid, a["name"], "▶ started")
-        out = await ask(a, t["prompt"])
+        out = await ask(a, t["prompt"], tid)
         log(tid, a["name"], out)
         # Hand-off: a second agent reviews/continues the first agent's work.
         if t["next_agent_id"]:
             b = get_agent(t["next_agent_id"])
             if b:
                 log(tid, b["name"], "▶ received hand-off")
-                out = await ask(b, f"Task: {t['prompt']}\n\nWork from {a['name']}:\n{out}\n\nReview and improve it.")
+                out = await ask(b, f"Task: {t['prompt']}\n\nWork from {a['name']}:\n{out}\n\nReview and improve it.", tid)
                 log(tid, b["name"], out)
                 a = b
+        if a.get("save_memory") and await memorize(f"{t['title']} ({a['name']})", out, "agenthub"):
+            log(tid, a["name"], "💾 saved result to memory")
         await notify(a, f"✅ {t['title']}\n\n{out}")
         nxt = time.time() + t["every_minutes"] * 60 if t["every_minutes"] else 0
         set_task(tid, status="scheduled" if nxt else "done", output=out, next_run=nxt)
@@ -181,8 +225,8 @@ def list_agents():
 @app.post("/api/agents")
 def create_agent(a: Agent):
     with db() as c:
-        cur = c.execute("INSERT INTO agents(name,role,provider,base_url,api_key,model,system_prompt,telegram_token,"
-                        "telegram_chat) VALUES(?,?,?,?,?,?,?,?,?)", tuple(a.model_dump().values()))
+        d = a.model_dump()
+        cur = c.execute(f"INSERT INTO agents({','.join(d)}) VALUES({','.join('?' * len(d))})", tuple(d.values()))
         return {"id": cur.lastrowid}
 
 
@@ -213,6 +257,24 @@ async def chat(aid: int, body: dict):
         return {"reply": await ask(a, body.get("message", ""))}
     except Exception as e:
         raise HTTPException(502, str(e))
+
+
+@app.get("/api/settings")
+async def get_settings():
+    ok = False
+    try:
+        async with httpx.AsyncClient(timeout=3) as h:
+            ok = (await h.get(f"{memory_url()}/api/stats")).is_success
+    except Exception:
+        pass
+    return {"memory_url": memory_url(), "memory_online": ok}
+
+
+@app.put("/api/settings")
+def put_settings(body: dict):
+    with db() as c:
+        c.execute("INSERT OR REPLACE INTO settings(k,v) VALUES('memory_url',?)", (body.get("memory_url", MEMORY_URL),))
+    return {"ok": True}
 
 
 @app.get("/api/tasks")

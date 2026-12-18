@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="assets/banner.svg" alt="AgentHub" width="100%">
+
 # 🤖 AgentHub
 
 ### One dashboard to run your whole AI team.
